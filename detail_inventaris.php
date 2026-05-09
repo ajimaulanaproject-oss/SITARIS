@@ -13,11 +13,14 @@ $stmt_sekolah = $pdo->query("SELECT * FROM sekolah LIMIT 1");
 $sekolah = $stmt_sekolah->fetch();
 $nama_sekolah = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindangsari';
 
-// Ambil data spesifik beserta nama ruangannya
-$query = "SELECT inventaris.*, ruangan.nama_ruangan 
-          FROM inventaris 
-          LEFT JOIN ruangan ON inventaris.id_ruangan = ruangan.id 
-          WHERE inventaris.id = ?";
+// --- PERUBAHAN: Query JOIN 3 Tabel (Detail, Master, dan Ruangan) ---
+$query = "SELECT d.*, i.no_transaksi, i.no_sp2d, i.sumber_perolehan, i.kodering_belanja, 
+                 i.no_kuitansi_faktur, i.no_ba, i.tgl_ba, i.bulan_ba, i.tahun_ba, 
+                 r.nama_ruangan 
+          FROM inventaris_detail d 
+          JOIN inventaris i ON d.id_inventaris = i.id 
+          LEFT JOIN ruangan r ON d.id_ruangan = r.id 
+          WHERE d.id = ?";
 $stmt = $pdo->prepare($query);
 $stmt->execute([$id]);
 $data = $stmt->fetch();
@@ -33,9 +36,9 @@ if (!$data) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Detail Inventaris - SITARIS</title>
-    
+    <link rel="icon" href="assets/img/logositaris.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         /* Base Styles dari Template */
@@ -97,14 +100,14 @@ if (!$data) {
         .btn-edit { background: #f59e0b; color: white; box-shadow: 0 2px 4px rgba(245, 158, 11, 0.2); }
         .btn-edit:hover { background: #d97706; transform: translateY(-1px); }
 
-        /* Profil Barang Header (Opsional, dipertahankan tapi dirapikan) */
+        /* Profil Barang Header */
         .item-profile { display: flex; gap: 20px; background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; margin-bottom: 25px; align-items: center; }
         .item-image { width: 100px; height: 100px; border-radius: 12px; object-fit: cover; border: 1px solid #e2e8f0; display: flex; justify-content: center; align-items: center; background: #f8fafc; color: #cbd5e1; font-size: 30px; }
         .item-info { flex: 1; }
         .item-info h2 { margin: 0 0 5px 0; font-size: 20px; color: var(--text-dark); font-weight: 700; }
         .item-code { color: var(--primary); font-size: 13px; font-weight: 600; margin-bottom: 10px; display: block; }
         
-        /* Grid Layout meniru form input */
+        /* Grid Layout */
         .section-box { background: white; padding: 30px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; }
         .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
         .form-group { display: flex; flex-direction: column; }
@@ -124,23 +127,23 @@ if (!$data) {
             gap:10px;
         }
 
-        /* Tampilan Nilai (Meniru kotak form input) */
+        /* Tampilan Nilai */
         .detail-control {
             padding: 10px 15px; 
             border: 1px solid #e2e8f0; 
             border-radius: 8px; 
             font-size: 14px; 
             font-family: 'Inter', sans-serif; 
-            background: #f8fafc; /* Latar abu-abu sangat muda khas form read-only */
+            background: #f8fafc; 
             color: #1e293b;
             font-weight: 500;
-            min-height: 42px; /* Setara dengan input box */
+            min-height: 42px; 
             display: flex;
             align-items: center;
             word-break: break-word;
         }
         
-        /* Status Text Colors dalam kotak */
+        /* Status Text Colors */
         .text-green { color: #166534; font-weight: 700;}
         .text-orange { color: #92400e; font-weight: 700;}
         .text-red { color: #991b1b; font-weight: 700;}
@@ -156,33 +159,16 @@ if (!$data) {
 </head>
 <body>
 
-    <nav class="sidebar">
-        <div class="sidebar-header">
-        <h2>SITARIS</h2>
-        <p>SLB Negeri Sindangsari</p>
-        </div>
-        
-        <ul>
-            <li><a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a></li>
-            
-            <li class="has-submenu">
-                <a href="#" id="menuInventaris" class="active"><i class="fas fa-box-open"></i> Data Inventaris <i class="fas fa-chevron-down arrow" id="arrowInventaris" style="transform: rotate(180deg);"></i></a>
-                <ul class="submenu open" id="submenuInventaris">
-                    <li><a href="data_inventaris.php" class="active"><i class="fas fa-list"></i> Daftar Inventaris</a></li>
-                    <li><a href="input_inventaris.php"><i class="fas fa-plus-circle"></i> Tambah Inventaris</a></li>
-                </ul>
-            </li>
-            
-            <li><a href="input_ruangan.php"><i class="fas fa-door-open"></i> Data Ruangan</a></li>
-            <li><a href="laporan.php"><i class="fas fa-print"></i> Cetak Laporan</a></li>
-            <li><a href="pengaturan.php"><i class="fas fa-cog"></i> Pengaturan</a></li>
-        </ul>
+<!-- DETEKSI HALAMAN AKTIF OTOMATIS -->
+<?php 
+        $current_page = basename($_SERVER['PHP_SELF']); 
+        // Cek apakah halaman saat ini ada di dalam kelompok menu Inventaris
+        $is_inventaris_active = in_array($current_page, ['data_inventaris.php', 'input_inventaris.php', 'data_opname.php', 'form_opname.php', 'stok_barang.php']);
+    ?>
 
-        <div class="logout-container">
-            <a href="auth/logout.php" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Logout Sistem</a>
-        </div>
-    </nav>
-
+    <!-- SIDEBAR -->
+    <?php include 'sidebar.php'; ?>
+    
     <div class="main-wrapper">
         
         <header class="top-header">
@@ -203,7 +189,7 @@ if (!$data) {
             </div>
 
             <div class="item-profile">
-                <?php if($data['foto_barang']): ?>
+                <?php if(!empty($data['foto_barang']) && file_exists('assets/img/' . $data['foto_barang'])): ?>
                     <img src="assets/img/<?= htmlspecialchars($data['foto_barang']); ?>" alt="Foto Barang" class="item-image">
                 <?php else: ?>
                     <div class="item-image"><i class="fas fa-image"></i></div>
@@ -221,7 +207,7 @@ if (!$data) {
                     <div class="form-title"><i class="fas fa-shopping-cart"></i> 1. Data Transaksi & Pembelian</div>
                     <div class="form-group">
                         <label>No Urut / Transaksi</label>
-                        <div class="detail-control"><?= htmlspecialchars($data['no_transaksi']); ?></div>
+                        <div class="detail-control"><?= htmlspecialchars($data['no_transaksi'] ?: '-'); ?></div>
                     </div>
                     <div class="form-group">
                         <label>No SP2D</label>
@@ -251,11 +237,11 @@ if (!$data) {
                     </div>
                     <div class="form-group">
                         <label>Bulan BA</label>
-                        <div class="detail-control"><?= htmlspecialchars($data['bulan_ba']); ?></div>
+                        <div class="detail-control"><?= htmlspecialchars($data['bulan_ba'] ?: '-'); ?></div>
                     </div>
                     <div class="form-group">
                         <label>Tahun BA</label>
-                        <div class="detail-control"><?= htmlspecialchars($data['tahun_ba']); ?></div>
+                        <div class="detail-control"><?= htmlspecialchars($data['tahun_ba'] ?: '-'); ?></div>
                     </div>
 
                     <div class="form-title"><i class="fas fa-box"></i> 3. Identitas & Spesifikasi Barang</div>
@@ -319,7 +305,7 @@ if (!$data) {
                     </div>
                     <div class="form-group">
                         <label>Umur Ekonomis</label>
-                        <div class="detail-control"><?= htmlspecialchars($data['umur_ekonomis']); ?> Tahun</div>
+                        <div class="detail-control"><?= htmlspecialchars($data['umur_ekonomis'] ?: '0'); ?> Tahun</div>
                     </div>
                     <div class="form-group">
                         <label>Beban Penyusutan / Tahun</label>
@@ -327,7 +313,7 @@ if (!$data) {
                     </div>
                     <div class="form-group">
                         <label>Status Ekstrakomptabel</label>
-                        <div class="detail-control"><?= htmlspecialchars($data['status_ekstrakomptabel']); ?></div>
+                        <div class="detail-control"><?= htmlspecialchars($data['status_ekstrakomptabel'] ?: '-'); ?></div>
                     </div>
 
                 </div>
@@ -335,8 +321,13 @@ if (!$data) {
         </main>
 
         <footer class="footer">
-            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?>. All Rights Reserved.
-        </footer>
+    &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?> - 
+    <strong>
+        <a href="https://instagram.com/am__project_" target="_blank" style="color: #2563eb; text-decoration: none; transition: 0.3s;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
+            AM Project
+        </a>
+    </strong>
+</footer>
     </div>
 
     <script>

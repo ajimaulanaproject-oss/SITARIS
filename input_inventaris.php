@@ -15,6 +15,14 @@ $id_sekolah = $sekolah ? $sekolah['id'] : NULL;
 // Ambil data ruangan untuk dropdown
 $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY nama_ruangan ASC")->fetchAll();
 
+// --- LOGIKA NO TRANSAKSI OTOMATIS ---
+$stmt_max = $pdo->query("SELECT MAX(id) AS max_id FROM inventaris");
+$result_max = $stmt_max->fetch();
+$last_id = $result_max['max_id'] ? (int)$result_max['max_id'] : 0;
+$next_id = $last_id + 1;
+$no_transaksi_otomatis = "SITARIS/2026/" . str_pad($next_id, 3, "0", STR_PAD_LEFT);
+// ------------------------------------
+
 // Proses Simpan Data
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) {
     
@@ -26,59 +34,134 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
         move_uploaded_file($_FILES['foto_barang']['tmp_name'], 'assets/img/' . $foto_barang);
     }
 
-    // --- LOGIKA PEMBERSIHAN ANGKA RUPIAH ---
-    // 1. Bersihkan Harga Satuan
-    $harga_input = $_POST['harga_satuan'];
-    $harga_input = str_replace('.', '', $harga_input); 
+    // --- PEMBERSIHAN ANGKA RUPIAH ---
+    $harga_input = str_replace('.', '', $_POST['harga_satuan']); 
     $harga_input = str_replace(',', '.', $harga_input); 
     $harga_satuan = (float) $harga_input;
+    $nilai_perolehan = $harga_satuan; 
 
-    $volume = (int) $_POST['volume'];
-    $nilai_perolehan = $harga_satuan * $volume; 
-    $umur_ekonomis = (int) $_POST['umur_ekonomis'];
+    // --- PENGAMANAN TIPE DATA ANGKA (Mencegah Error MySQL Strict Mode) ---
+    $volume_input = !empty($_POST['volume']) ? (int)$_POST['volume'] : 1;
+    $umur_ekonomis = !empty($_POST['umur_ekonomis']) ? (int)$_POST['umur_ekonomis'] : 0;
+    $id_ruangan = !empty($_POST['id_ruangan']) ? (int)$_POST['id_ruangan'] : NULL;
     
-    // 2. Bersihkan Beban Penyusutan
+    // Perhitungan Beban Penyusutan
     if (!empty($_POST['beban_penyusutan'])) {
-        $beban_input = $_POST['beban_penyusutan'];
-        $beban_input = str_replace('.', '', $beban_input);
+        $beban_input = str_replace('.', '', $_POST['beban_penyusutan']);
         $beban_input = str_replace(',', '.', $beban_input);
         $beban_penyusutan = (float) $beban_input;
     } else {
         $beban_penyusutan = ($umur_ekonomis > 0) ? ($nilai_perolehan / $umur_ekonomis) : 0; 
     }
 
-    // 3. Tangkap Status Ekstrakomptabel (Jika kosong, isi dengan strip "-")
+    // --- PENGAMANAN DATA TEKS (Mengubah String Kosong Menjadi '-') ---
+    $no_sp2d = !empty($_POST['no_sp2d']) ? trim($_POST['no_sp2d']) : '-';
+    $sumber_perolehan = !empty($_POST['sumber_perolehan']) ? trim($_POST['sumber_perolehan']) : '-';
+    $kodering_belanja = !empty($_POST['kodering_belanja']) ? trim($_POST['kodering_belanja']) : '-';
+    $no_kuitansi_faktur = !empty($_POST['no_kuitansi_faktur']) ? trim($_POST['no_kuitansi_faktur']) : '-';
+    $no_ba = !empty($_POST['no_ba']) ? trim($_POST['no_ba']) : '-';
+    
+    $merk_type = !empty($_POST['merk_type']) ? trim($_POST['merk_type']) : '-';
+    $no_sertifikat_mesin = !empty($_POST['no_sertifikat_mesin']) ? trim($_POST['no_sertifikat_mesin']) : '-';
+    $ukuran_bangunan = !empty($_POST['ukuran_bangunan']) ? trim($_POST['ukuran_bangunan']) : '-';
+    $satuan = !empty($_POST['satuan']) ? trim($_POST['satuan']) : '-';
+    $kode_aset = !empty($_POST['kode_aset']) ? trim($_POST['kode_aset']) : '-';
+    $nama_rekening_aset = !empty($_POST['nama_rekening_aset']) ? trim($_POST['nama_rekening_aset']) : '-';
     $status_ekstrakomptabel = !empty($_POST['status_ekstrakomptabel']) ? trim($_POST['status_ekstrakomptabel']) : '-';
-    // ---------------------------------------
 
-    $sql = "INSERT INTO inventaris (
-        no_transaksi, no_sp2d, sumber_perolehan, kodering_belanja, no_kuitansi_faktur,
-        no_ba, tgl_ba, bulan_ba, tahun_ba,
-        kode_barang, nama_barang, merk_type, no_sertifikat_mesin, ukuran_bangunan,
-        satuan, volume, kondisi_barang, id_ruangan,
-        harga_satuan, nilai_perolehan, kode_aset, nama_rekening_aset, umur_ekonomis,
-        beban_penyusutan, status_ekstrakomptabel, id_sekolah, foto_barang
-    ) VALUES (
-        ?, ?, ?, ?, ?, 
-        ?, ?, ?, ?, 
-        ?, ?, ?, ?, ?, 
-        ?, ?, ?, ?, 
-        ?, ?, ?, ?, ?, 
-        ?, ?, ?, ?
-    )";
+    // Ekstraksi Tanggal, Bulan, Tahun
+    $tgl_ba = !empty($_POST['tgl_ba']) ? $_POST['tgl_ba'] : NULL;
+    $bulan_ba = NULL;
+    $tahun_ba = NULL;
+    if ($tgl_ba) {
+        $tahun_ba = date('Y', strtotime($tgl_ba));
+        $bulan_angka = date('n', strtotime($tgl_ba)); 
+        $nama_bulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $bulan_ba = $nama_bulan[$bulan_angka];
+    }
 
-    $stmt = $pdo->prepare($sql);
-    $eksekusi = $stmt->execute([
-        $_POST['no_transaksi'], $_POST['no_sp2d'], $_POST['sumber_perolehan'], $_POST['kodering_belanja'], $_POST['no_kuitansi_faktur'],
-        $_POST['no_ba'], $_POST['tgl_ba'], $_POST['bulan_ba'], $_POST['tahun_ba'],
-        $_POST['kode_barang'], $_POST['nama_barang'], $_POST['merk_type'], $_POST['no_sertifikat_mesin'], $_POST['ukuran_bangunan'],
-        $_POST['satuan'], $volume, $_POST['kondisi_barang'], $_POST['id_ruangan'],
-        $harga_satuan, $nilai_perolehan, $_POST['kode_aset'], $_POST['nama_rekening_aset'], $umur_ekonomis,
-        $beban_penyusutan, $status_ekstrakomptabel, $id_sekolah, $foto_barang
-    ]);
+    try {
+        $pdo->beginTransaction();
 
-    if ($eksekusi) {
-        echo "<script>alert('Data inventaris berhasil disimpan!'); window.location='data_inventaris.php';</script>";
+        // 1. SIMPAN MASTER
+        $sql_master = "INSERT INTO inventaris (no_transaksi, no_sp2d, sumber_perolehan, kodering_belanja, no_kuitansi_faktur, no_ba, tgl_ba, bulan_ba, tahun_ba, id_sekolah) 
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        $stmt_master = $pdo->prepare($sql_master);
+        $stmt_master->execute([
+            $_POST['no_transaksi'], $no_sp2d, $sumber_perolehan, $kodering_belanja, $no_kuitansi_faktur,
+            $no_ba, $tgl_ba, $bulan_ba, $tahun_ba, $id_sekolah
+        ]);
+
+        $id_inventaris_baru = $pdo->lastInsertId();
+
+        // 2. SIMPAN DETAIL (Dilakukan looping/itemisasi)
+        $sql_detail = "INSERT INTO inventaris_detail (
+            id_inventaris, kode_barang, nama_barang, merk_type, no_sertifikat_mesin, ukuran_bangunan,
+            satuan, volume, kondisi_barang, id_ruangan,
+            harga_satuan, nilai_perolehan, kode_aset, nama_rekening_aset, umur_ekonomis,
+            beban_penyusutan, status_ekstrakomptabel, foto_barang
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+        
+        $stmt_detail = $pdo->prepare($sql_detail);
+        $simpan_berhasil = true;
+        
+        for ($i = 0; $i < $volume_input; $i++) {
+            $eksekusi = $stmt_detail->execute([
+                $id_inventaris_baru, 
+                $_POST['kode_barang'], $_POST['nama_barang'], $merk_type, $no_sertifikat_mesin, $ukuran_bangunan,
+                $satuan, 1, $_POST['kondisi_barang'], $id_ruangan,
+                $harga_satuan, $nilai_perolehan, $kode_aset, $nama_rekening_aset, $umur_ekonomis,
+                $beban_penyusutan, $status_ekstrakomptabel, $foto_barang
+            ]);
+            if (!$eksekusi) {
+                $simpan_berhasil = false;
+                break;
+            }
+        }
+
+        if ($simpan_berhasil) {
+            
+            // --- KAMERA CCTV: REKAM RIWAYAT PENAMBAHAN ---
+            $keterangan_riwayat = "Menambahkan barang baru: " . $_POST['nama_barang'] . " (" . $_POST['kode_barang'] . ") sebanyak " . $volume_input . " unit.";
+            $riwayat = $pdo->prepare("INSERT INTO riwayat_pembaruan (id_user, aksi, keterangan, waktu) VALUES (?, 'TAMBAH DATA', ?, NOW())");
+            $riwayat->execute([$_SESSION['user_id'], $keterangan_riwayat]);
+            // ---------------------------------------------
+
+            $pdo->commit(); 
+            // PERBAIKAN SWEETALERT: Menghentikan load HTML di bawahnya agar tidak berantakan
+            echo "<!DOCTYPE html><html><head><script src='https://cdn.jsdelivr.net/npm/sweetalert2@11'></script></head><body>";
+            echo "<script>
+                    Swal.fire({ 
+                        icon: 'success', 
+                        title: 'Berhasil!', 
+                        text: '$volume_input data inventaris berhasil dipisahkan dan disimpan!', 
+                        showConfirmButton: false, 
+                        timer: 2000 
+                    }).then(() => { 
+                        window.location='data_inventaris.php'; 
+                    });
+                  </script></body></html>";
+            exit(); 
+        } else {
+            $pdo->rollBack();
+            throw new Exception("Gagal menyimpan rincian barang ke database.");
+        }
+
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        echo "<!DOCTYPE html><html><head><script src='https://cdn.jsdelivr.net/npm/sweetalert2@11'></script></head><body>";
+        echo "<script>
+                Swal.fire({ 
+                    icon: 'error', 
+                    title: 'Oops...', 
+                    text: 'Terjadi kesalahan sistem: " . addslashes($e->getMessage()) . "' 
+                }).then(() => {
+                    window.history.back();
+                });
+              </script></body></html>";
+        exit();
     }
 }
 ?>
@@ -89,9 +172,9 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Tambah Inventaris - SITARIS</title>
-    
+    <link rel="icon" href="assets/img/logositaris.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         :root { --primary: #2563eb; --primary-hover: #1d4ed8; --sidebar-bg: #0f172a; --sidebar-hover: #1e293b; --bg-light: #f8fafc; --text-dark: #1e293b; --text-muted: #64748b; }
@@ -143,30 +226,15 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
 </head>
 <body>
 
-    <nav class="sidebar">
-        <div class="sidebar-header">
-            <h2>SITARIS</h2>
-            <p>SISTEM INVENTARIS</p>
-        </div>
-        
-        <ul>
-            <li><a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a></li>
-            <li class="has-submenu">
-                <a href="#" id="menuInventaris" class="active"><i class="fas fa-box-open"></i> Data Inventaris <i class="fas fa-chevron-down arrow" id="arrowInventaris" style="transform: rotate(180deg);"></i></a>
-                <ul class="submenu open" id="submenuInventaris">
-                    <li><a href="data_inventaris.php"><i class="fas fa-list"></i> Daftar Inventaris</a></li>
-                    <li><a href="input_inventaris.php" class="active"><i class="fas fa-plus-circle"></i> Tambah Inventaris</a></li>
-                </ul>
-            </li>
-            <li><a href="input_ruangan.php"><i class="fas fa-door-open"></i> Data Ruangan</a></li>
-            <li><a href="laporan.php"><i class="fas fa-print"></i> Cetak Laporan</a></li>
-            <li><a href="pengaturan.php"><i class="fas fa-cog"></i> Pengaturan</a></li>
-        </ul>
+ <!-- DETEKSI HALAMAN AKTIF OTOMATIS -->
+ <?php 
+        $current_page = basename($_SERVER['PHP_SELF']); 
+        // Cek apakah halaman saat ini ada di dalam kelompok menu Inventaris
+        $is_inventaris_active = in_array($current_page, ['data_inventaris.php', 'input_inventaris.php', 'data_opname.php', 'form_opname.php', 'stok_barang.php']);
+    ?>
 
-        <div class="logout-container">
-            <a href="auth/logout.php" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Logout Sistem</a>
-        </div>
-    </nav>
+    <!-- SIDEBAR -->
+    <?php include 'sidebar.php'; ?>
 
     <div class="main-wrapper">
         
@@ -186,21 +254,29 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
             </div>
 
             <div class="section-box">
+                <div style="background-color: #e0f2fe; color: #0284c7; padding: 15px; border-radius: 8px; margin-bottom: 25px; font-size: 13.5px; border: 1px solid #bae6fd;">
+                    <i class="fas fa-info-circle" style="margin-right: 8px;"></i> 
+                    <strong>Perhatian!</strong> Jika Anda mengisi kolom <strong>Volume / Jumlah</strong> lebih dari 1 (misalnya: 4), maka sistem akan secara otomatis memecah data tersebut menjadi 4 baris terpisah dengan volume 1 per barang di database.
+                </div>
+
                 <form method="POST" enctype="multipart/form-data">
                     <div class="form-grid">
                         
                         <div class="form-title"><i class="fas fa-shopping-cart"></i> 1. Data Transaksi & Pembelian</div>
-                        <div class="form-group"><label>No Urut / Transaksi</label><input type="text" name="no_transaksi" class="form-control" required placeholder="Contoh: 001"></div>
+                        
+                        <div class="form-group">
+                            <label>No Urut / Transaksi <span style="color: #2563eb; font-size: 11px;">(Terisi Otomatis)</span></label>
+                            <input type="text" name="no_transaksi" class="form-control" value="<?= $no_transaksi_otomatis; ?>" readonly style="background-color: #f1f5f9; cursor: not-allowed; font-weight: bold; color: #475569;">
+                        </div>
+                        
                         <div class="form-group"><label>No SP2D</label><input type="text" name="no_sp2d" class="form-control" placeholder="Masukkan No SP2D"></div>
                         <div class="form-group"><label>Sumber Perolehan</label><input type="text" name="sumber_perolehan" class="form-control" placeholder="Contoh: BOS Reguler"></div>
                         <div class="form-group"><label>Kodering Belanja</label><input type="text" name="kodering_belanja" class="form-control" placeholder="Masukkan Kodering"></div>
-                        <div class="form-group"><label>No SPK / Faktur</label><input type="text" name="no_kuitansi_faktur" class="form-control" placeholder="No Faktur atau Kuitansi"></div>
+                        <div class="form-group full-width"><label>No SPK / Faktur</label><input type="text" name="no_kuitansi_faktur" class="form-control" placeholder="No Faktur atau Kuitansi"></div>
 
                         <div class="form-title"><i class="fas fa-file-signature"></i> 2. Berita Acara (BA) Penerimaan</div>
                         <div class="form-group"><label>No Berita Acara</label><input type="text" name="no_ba" class="form-control" placeholder="Masukkan No BA"></div>
-                        <div class="form-group"><label>Tanggal BA</label><input type="date" name="tgl_ba" class="form-control"></div>
-                        <div class="form-group"><label>Bulan BA</label><input type="text" name="bulan_ba" class="form-control" placeholder="Contoh: November"></div>
-                        <div class="form-group"><label>Tahun BA</label><input type="number" name="tahun_ba" class="form-control" placeholder="Contoh: 2026"></div>
+                        <div class="form-group"><label>Tanggal BA</label><input type="date" name="tgl_ba" class="form-control" required></div>
 
                         <div class="form-title"><i class="fas fa-box"></i> 3. Identitas & Spesifikasi Barang</div>
                         <div class="form-group"><label>Kode Barang</label><input type="text" name="kode_barang" class="form-control" required placeholder="Contoh: 1.3.2.04..."></div>
@@ -209,10 +285,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
                         <div class="form-group"><label>No Sertifikat / Mesin</label><input type="text" name="no_sertifikat_mesin" class="form-control" placeholder="Sertifikat / Rangka / Mesin"></div>
                         <div class="form-group"><label>Ukuran Bangunan</label><input type="text" name="ukuran_bangunan" class="form-control" placeholder="(Opsional)"></div>
                         <div class="form-group"><label>Satuan</label><input type="text" name="satuan" class="form-control" placeholder="Contoh: Unit, Set, Buah"></div>
-                        <div class="form-group"><label>Volume / Jumlah</label><input type="number" name="volume" class="form-control" required placeholder="Contoh: 10"></div>
+                        <div class="form-group">
+                            <label>Volume / Jumlah Keseluruhan</label>
+                            <input type="number" name="volume" class="form-control" required placeholder="Contoh: 10" min="1">
+                        </div>
                         
                         <div class="form-group">
-                            <label>Kondisi Barang</label>
+                            <label>Kondisi Awal Barang</label>
                             <select name="kondisi_barang" class="form-control">
                                 <option value="Bagus">Bagus</option>
                                 <option value="Rusak Ringan">Rusak Ringan</option>
@@ -220,7 +299,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
                             </select>
                         </div>
                         <div class="form-group">
-                            <label>Lokasi (Ruangan)</label>
+                            <label>Lokasi (Ruangan) Sementara</label>
                             <select name="id_ruangan" class="form-control" required>
                                 <option value="">-- Pilih Ruangan --</option>
                                 <?php foreach($ruangan_list as $r): ?>
@@ -230,13 +309,16 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
                         </div>
 
                         <div class="form-title"><i class="fas fa-money-bill-wave"></i> 4. Nilai Aset & Penyusutan</div>
-                        <div class="form-group"><label>Harga Satuan (Rp)</label><input type="text" name="harga_satuan" class="form-control" required placeholder="Contoh: 1.500.000,50"></div>
+                        <div class="form-group">
+                            <label>Harga Satuan per Unit (Rp)</label>
+                            <input type="text" name="harga_satuan" class="form-control" required placeholder="Contoh: 1.500.000,50">
+                        </div>
                         <div class="form-group"><label>Kode Aset</label><input type="text" name="kode_aset" class="form-control" placeholder="Kodering Aset"></div>
                         <div class="form-group"><label>Nama Rekening Aset</label><input type="text" name="nama_rekening_aset" class="form-control" placeholder="Contoh: ALAT KANTOR"></div>
                         <div class="form-group"><label>Umur Ekonomis (Tahun)</label><input type="number" name="umur_ekonomis" class="form-control" required placeholder="Contoh: 4"></div>
                         
                         <div class="form-group">
-                            <label>Beban Penyusutan (Rp) <span style="font-weight:normal; color:#94a3b8; font-size:11px;">(Opsional)</span></label>
+                            <label>Beban Penyusutan per Unit (Rp) <span style="font-weight:normal; color:#94a3b8; font-size:11px;">(Opsional)</span></label>
                             <input type="text" name="beban_penyusutan" class="form-control" placeholder="Contoh: 166.666,67">
                         </div>
 
@@ -249,7 +331,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
                         <div class="form-group full-width">
                             <label>Foto Barang (Opsional)</label>
                             <input type="file" name="foto_barang" accept="image/*" class="form-control" style="padding: 7px 15px;">
-                            <small style="color: #94a3b8; margin-top: 5px;"><i class="fas fa-info-circle"></i> Pastikan Anda sudah membuat folder <b>assets/img/</b> di dalam folder project Anda.</small>
                         </div>
 
                     </div>
@@ -262,8 +343,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_inventaris'])) 
         </main>
 
         <footer class="footer">
-            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?>. All Rights Reserved.
-        </footer>
+    &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?> - 
+    <strong>
+        <a href="https://instagram.com/am__project_" target="_blank" style="color: #2563eb; text-decoration: none; transition: 0.3s;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
+            AM Project
+        </a>
+    </strong>
+</footer>
     </div>
 
     <script>

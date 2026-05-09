@@ -14,8 +14,14 @@ $stmt_sekolah = $pdo->query("SELECT * FROM sekolah LIMIT 1");
 $sekolah = $stmt_sekolah->fetch();
 $nama_sekolah = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindangsari';
 
-// Ambil data lama
-$stmt = $pdo->prepare("SELECT * FROM inventaris WHERE id = ?");
+// --- PERUBAHAN 1: Ambil data lama menggunakan JOIN dari 2 tabel ---
+$stmt = $pdo->prepare("
+    SELECT d.*, i.no_transaksi, i.no_sp2d, i.sumber_perolehan, i.kodering_belanja, 
+           i.no_kuitansi_faktur, i.no_ba, i.tgl_ba, i.bulan_ba, i.tahun_ba 
+    FROM inventaris_detail d 
+    JOIN inventaris i ON d.id_inventaris = i.id 
+    WHERE d.id = ?
+");
 $stmt->execute([$id]);
 $data = $stmt->fetch();
 
@@ -61,27 +67,72 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['update_inventaris'])) 
         }
     }
 
-    $sql = "UPDATE inventaris SET 
-        no_transaksi=?, no_sp2d=?, sumber_perolehan=?, kodering_belanja=?, no_kuitansi_faktur=?,
-        no_ba=?, tgl_ba=?, bulan_ba=?, tahun_ba=?,
-        kode_barang=?, nama_barang=?, merk_type=?, no_sertifikat_mesin=?, ukuran_bangunan=?,
-        satuan=?, volume=?, kondisi_barang=?, id_ruangan=?,
-        harga_satuan=?, nilai_perolehan=?, kode_aset=?, nama_rekening_aset=?, umur_ekonomis=?,
-        beban_penyusutan=?, status_ekstrakomptabel=?, foto_barang=?
-        WHERE id=?";
+    try {
+        // Mulai Transaksi agar kedua tabel ter-update bersamaan
+        $pdo->beginTransaction();
 
-    $stmt_update = $pdo->prepare($sql);
-    $eksekusi = $stmt_update->execute([
-        $_POST['no_transaksi'], $_POST['no_sp2d'], $_POST['sumber_perolehan'], $_POST['kodering_belanja'], $_POST['no_kuitansi_faktur'],
-        $_POST['no_ba'], $_POST['tgl_ba'], $_POST['bulan_ba'], $_POST['tahun_ba'],
-        $_POST['kode_barang'], $_POST['nama_barang'], $_POST['merk_type'], $_POST['no_sertifikat_mesin'], $_POST['ukuran_bangunan'],
-        $_POST['satuan'], $volume, $_POST['kondisi_barang'], $_POST['id_ruangan'],
-        $harga_satuan, $nilai_perolehan, $_POST['kode_aset'], $_POST['nama_rekening_aset'], $umur_ekonomis,
-        $beban_penyusutan, $_POST['status_ekstrakomptabel'], $foto_baru, $id
-    ]);
+        // --- PERUBAHAN 2: UPDATE TABEL DETAIL (Fisik Barang) ---
+        $sql_detail = "UPDATE inventaris_detail SET 
+            kode_barang=?, nama_barang=?, merk_type=?, no_sertifikat_mesin=?, ukuran_bangunan=?,
+            satuan=?, volume=?, kondisi_barang=?, id_ruangan=?,
+            harga_satuan=?, nilai_perolehan=?, kode_aset=?, nama_rekening_aset=?, umur_ekonomis=?,
+            beban_penyusutan=?, status_ekstrakomptabel=?, foto_barang=?
+            WHERE id=?";
 
-    if ($eksekusi) {
-        echo "<script>alert('Data berhasil diupdate!'); window.location='detail_inventaris.php?id=$id';</script>";
+        $stmt_detail = $pdo->prepare($sql_detail);
+        $stmt_detail->execute([
+            $_POST['kode_barang'], $_POST['nama_barang'], $_POST['merk_type'], $_POST['no_sertifikat_mesin'], $_POST['ukuran_bangunan'],
+            $_POST['satuan'], $volume, $_POST['kondisi_barang'], $_POST['id_ruangan'],
+            $harga_satuan, $nilai_perolehan, $_POST['kode_aset'], $_POST['nama_rekening_aset'], $umur_ekonomis,
+            $beban_penyusutan, $_POST['status_ekstrakomptabel'], $foto_baru, $id
+        ]);
+
+        // --- PERUBAHAN 3: UPDATE TABEL MASTER (Data Dokumen BA) ---
+        $sql_master = "UPDATE inventaris SET 
+            no_transaksi=?, no_sp2d=?, sumber_perolehan=?, kodering_belanja=?, no_kuitansi_faktur=?,
+            no_ba=?, tgl_ba=?, bulan_ba=?, tahun_ba=?
+            WHERE id=?";
+            
+        $stmt_master = $pdo->prepare($sql_master);
+        $stmt_master->execute([
+            $_POST['no_transaksi'], $_POST['no_sp2d'], $_POST['sumber_perolehan'], $_POST['kodering_belanja'], $_POST['no_kuitansi_faktur'],
+            $_POST['no_ba'], $_POST['tgl_ba'], $_POST['bulan_ba'], $_POST['tahun_ba'],
+            $data['id_inventaris'] // Menggunakan ID Master
+        ]);
+
+        // --- KAMERA CCTV: REKAM RIWAYAT EDIT ---
+        $keterangan_riwayat = "Mengubah data barang: " . $_POST['nama_barang'] . " (" . $_POST['kode_barang'] . ")";
+        $riwayat = $pdo->prepare("INSERT INTO riwayat_pembaruan (id_user, aksi, keterangan, waktu) VALUES (?, 'UBAH DATA', ?, NOW())");
+        $riwayat->execute([$_SESSION['user_id'], $keterangan_riwayat]);
+        // ---------------------------------------
+
+        $pdo->commit();
+
+        echo "<script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    Swal.fire({ 
+                        icon: 'success', 
+                        title: 'Berhasil!', 
+                        text: 'Data inventaris berhasil diupdate!', 
+                        showConfirmButton: false, 
+                        timer: 1500 
+                    }).then(() => { 
+                        window.location='detail_inventaris.php?id=$id'; 
+                    });
+                });
+              </script>";
+              
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        echo "<script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    Swal.fire({ 
+                        icon: 'error', 
+                        title: 'Oops...', 
+                        text: 'Terjadi kesalahan: " . addslashes($e->getMessage()) . "' 
+                    });
+                });
+              </script>";
     }
 }
 
@@ -99,9 +150,9 @@ if ($data['beban_penyusutan'] > 0) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Inventaris - SITARIS</title>
-    
+    <link rel="icon" href="assets/img/logositaris.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         /* Base Styles dari Template */
@@ -155,32 +206,15 @@ if ($data['beban_penyusutan'] > 0) {
 </head>
 <body>
 
-    <nav class="sidebar">
-        <div class="sidebar-header">
-            <h2>SITARIS</h2>
-            <p>SLB Negeri Sindangsari</p>
-        </div>
-        
-        <ul>
-            <li><a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a></li>
-            
-            <li class="has-submenu">
-                <a href="#" id="menuInventaris" class="active"><i class="fas fa-box-open"></i> Data Inventaris <i class="fas fa-chevron-down arrow" id="arrowInventaris" style="transform: rotate(180deg);"></i></a>
-                <ul class="submenu open" id="submenuInventaris">
-                    <li><a href="data_inventaris.php" class="active"><i class="fas fa-list"></i> Daftar Inventaris</a></li>
-                    <li><a href="input_inventaris.php"><i class="fas fa-plus-circle"></i> Tambah Inventaris</a></li>
-                </ul>
-            </li>
-            
-            <li><a href="input_ruangan.php"><i class="fas fa-door-open"></i> Data Ruangan</a></li>
-            <li><a href="laporan.php"><i class="fas fa-print"></i> Cetak Laporan</a></li>
-            <li><a href="pengaturan.php"><i class="fas fa-cog"></i> Pengaturan</a></li>
-        </ul>
+<!-- DETEKSI HALAMAN AKTIF OTOMATIS -->
+<?php 
+        $current_page = basename($_SERVER['PHP_SELF']); 
+        // Cek apakah halaman saat ini ada di dalam kelompok menu Inventaris
+        $is_inventaris_active = in_array($current_page, ['data_inventaris.php', 'input_inventaris.php', 'data_opname.php', 'form_opname.php', 'stok_barang.php']);
+    ?>
 
-        <div class="logout-container">
-            <a href="auth/logout.php" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Logout Sistem</a>
-        </div>
-    </nav>
+    <!-- SIDEBAR -->
+    <?php include 'sidebar.php'; ?>
 
     <div class="main-wrapper">
         
@@ -275,7 +309,7 @@ if ($data['beban_penyusutan'] > 0) {
                         <div class="form-group full-width">
                             <label>Ganti Foto Barang (Biarkan kosong jika tidak ingin mengganti foto)</label>
                             <input type="file" name="foto_barang" accept="image/*" class="form-control" style="padding: 7px 15px;">
-                            <?php if($data['foto_barang']): ?>
+                            <?php if(!empty($data['foto_barang'])): ?>
                                 <small style="color: #0284c7; margin-top: 5px;"><i class="fas fa-image"></i> Barang ini sudah memiliki foto. Upload foto baru hanya jika ingin menggantinya.</small>
                             <?php endif; ?>
                         </div>
@@ -290,8 +324,13 @@ if ($data['beban_penyusutan'] > 0) {
         </main>
 
         <footer class="footer">
-            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?>. All Rights Reserved.
-        </footer>
+    &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?> - 
+    <strong>
+        <a href="https://instagram.com/am__project_" target="_blank" style="color: #2563eb; text-decoration: none; transition: 0.3s;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
+            AM Project
+        </a>
+    </strong>
+</footer>
     </div>
 
     <script>

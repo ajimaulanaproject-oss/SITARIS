@@ -11,21 +11,45 @@ $stmt_sekolah = $pdo->query("SELECT * FROM sekolah LIMIT 1");
 $sekolah = $stmt_sekolah->fetch();
 $nama_sekolah = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindangsari';
 
-// Proses Hapus Data
+// Proses Hapus Data (Diarahkan ke inventaris_detail)
+// Proses Hapus Data (Diarahkan ke inventaris_detail)
 if (isset($_GET['hapus'])) {
     $id_hapus = $_GET['hapus'];
     
-    // Opsional: Hapus file foto dari folder jika ada
-    $cek_foto = $pdo->prepare("SELECT foto_barang FROM inventaris WHERE id = ?");
-    $cek_foto->execute([$id_hapus]);
-    $foto = $cek_foto->fetchColumn();
-    if ($foto && file_exists('assets/img/' . $foto)) {
-        unlink('assets/img/' . $foto);
-    }
+    // AMBIL DATA BARANG DULU SEBELUM DIHAPUS UNTUK DICATAT DI RIWAYAT
+    $cek_barang = $pdo->prepare("SELECT kode_barang, nama_barang, foto_barang FROM inventaris_detail WHERE id = ?");
+    $cek_barang->execute([$id_hapus]);
+    $data_barang = $cek_barang->fetch();
+    
+    if ($data_barang) {
+        // Hapus foto jika ada
+        if ($data_barang['foto_barang'] && file_exists('assets/img/' . $data_barang['foto_barang'])) {
+            unlink('assets/img/' . $data_barang['foto_barang']);
+        }
 
-    $hapus = $pdo->prepare("DELETE FROM inventaris WHERE id = ?");
-    if ($hapus->execute([$id_hapus])) {
-        echo "<script>alert('Data berhasil dihapus!'); window.location='data_inventaris.php';</script>";
+        $hapus = $pdo->prepare("DELETE FROM inventaris_detail WHERE id = ?");
+        if ($hapus->execute([$id_hapus])) {
+            
+            // --- KAMERA CCTV: REKAM RIWAYAT PENGHAPUSAN ---
+            $keterangan = "Menghapus permanen barang: " . $data_barang['nama_barang'] . " (" . $data_barang['kode_barang'] . ")";
+            $riwayat = $pdo->prepare("INSERT INTO riwayat_pembaruan (id_user, aksi, keterangan, waktu) VALUES (?, 'HAPUS DATA', ?, NOW())");
+            $riwayat->execute([$_SESSION['user_id'], $keterangan]);
+            // ----------------------------------------------
+
+            echo "<script>
+                    document.addEventListener('DOMContentLoaded', function() {
+                        Swal.fire({ 
+                            icon: 'success', 
+                            title: 'Berhasil!', 
+                            text: 'Data inventaris berhasil dihapus!', 
+                            showConfirmButton: false, 
+                            timer: 1500 
+                        }).then(() => { 
+                            window.location='data_inventaris.php'; 
+                        });
+                    });
+                  </script>";
+        }
     }
 }
 
@@ -33,24 +57,30 @@ if (isset($_GET['hapus'])) {
 $search = isset($_GET['search']) ? trim($_GET['search']) : '';
 
 if ($search != '') {
-    $query = "SELECT inventaris.*, ruangan.nama_ruangan 
-              FROM inventaris 
-              LEFT JOIN ruangan ON inventaris.id_ruangan = ruangan.id 
-              WHERE inventaris.kode_barang LIKE :search 
-                 OR inventaris.nama_barang LIKE :search 
-                 OR inventaris.merk_type LIKE :search 
-                 OR ruangan.nama_ruangan LIKE :search 
-                 OR inventaris.kondisi_barang LIKE :search
-              ORDER BY inventaris.id DESC";
+    // JOIN 3 Tabel untuk fitur pencarian (DITAMBAH FILTER PEMUTIHAN)
+    $query = "SELECT d.*, i.tgl_ba, i.no_ba, r.nama_ruangan 
+              FROM inventaris_detail d 
+              JOIN inventaris i ON d.id_inventaris = i.id 
+              LEFT JOIN ruangan r ON d.id_ruangan = r.id 
+              WHERE (d.kode_barang LIKE :search 
+                 OR d.nama_barang LIKE :search 
+                 OR d.merk_type LIKE :search 
+                 OR r.nama_ruangan LIKE :search 
+                 OR d.kondisi_barang LIKE :search)
+              AND d.status_ketersediaan != 'Pemutihan'
+              ORDER BY d.id DESC";
     
     $stmt = $pdo->prepare($query);
     $stmt->execute(['search' => "%$search%"]); 
     $inventaris_list = $stmt->fetchAll();
 } else {
-    $query = "SELECT inventaris.*, ruangan.nama_ruangan 
-              FROM inventaris 
-              LEFT JOIN ruangan ON inventaris.id_ruangan = ruangan.id 
-              ORDER BY inventaris.id DESC";
+    // JOIN 3 Tabel untuk tampilan default (DITAMBAH FILTER PEMUTIHAN)
+    $query = "SELECT d.*, i.tgl_ba, i.no_ba, r.nama_ruangan 
+              FROM inventaris_detail d 
+              JOIN inventaris i ON d.id_inventaris = i.id 
+              LEFT JOIN ruangan r ON d.id_ruangan = r.id 
+              WHERE d.status_ketersediaan != 'Pemutihan'
+              ORDER BY d.id DESC";
     $inventaris_list = $pdo->query($query)->fetchAll();
 }
 ?>
@@ -60,10 +90,10 @@ if ($search != '') {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Data Inventaris - SITARIS</title>
-    
+    <title>Daftar Inventaris - SITARIS</title>
+    <link rel="icon" href="assets/img/logositaris.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         /* Base Styles dari Template */
@@ -79,7 +109,7 @@ if ($search != '') {
 
         body { display: flex; margin: 0; font-family: 'Inter', sans-serif; background: var(--bg-light); color: var(--text-dark); }
         
-        /* Sidebar Styles */
+        /* --- KODE CSS SIDEBAR YANG SEMPAT TERHAPUS --- */
         .sidebar { width: 260px; height: 100vh; background: var(--sidebar-bg); color: #f1f5f9; display: flex; flex-direction: column; position: fixed; transition: all 0.3s; z-index: 100; }
         .sidebar-header { padding: 30px 20px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.05); background: rgba(0,0,0,0.2); }
         .sidebar-header h2 { margin: 0; font-size: 26px; font-weight: 800; color: #38bdf8; letter-spacing: 1px; }
@@ -103,8 +133,9 @@ if ($search != '') {
         .btn-logout { display: flex; align-items: center; justify-content: center; background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 12px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; transition: 0.3s; border: 1px solid rgba(239, 68, 68, 0.2); }
         .btn-logout:hover { background: #ef4444; color: white; }
         .btn-logout i { margin-right: 8px; }
+        /* ------------------------------------------- */
 
-        /* Wrapper & Header */
+        /* Layout */
         .main-wrapper { margin-left: 260px; flex: 1; display: flex; flex-direction: column; min-height: 100vh; overflow-x: hidden; }
         .top-header { background: white; padding: 20px 35px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
         .top-header h1 { margin: 0; color: var(--text-dark); font-size: 20px; font-weight: 600; }
@@ -148,7 +179,7 @@ if ($search != '') {
 
         /* Action Buttons in Table */
         .action-cell { display: flex; gap: 8px; }
-        .btn-action { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: white; text-decoration: none; transition: 0.2s; font-size: 13px; }
+        .btn-action { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: white; text-decoration: none; transition: 0.2s; font-size: 13px; cursor: pointer; border: none; }
         .btn-detail { background: #0ea5e9; } /* Light Blue */
         .btn-detail:hover { background: #0284c7; }
         .btn-edit { background: #f59e0b; } /* Orange */
@@ -162,40 +193,8 @@ if ($search != '') {
 </head>
 <body>
 
-    <nav class="sidebar">
-        <div class="sidebar-header">
-        <h2>SITARIS</h2>
-            <p>SLB Negeri Sindangsari</p>
-        </div>
-        
-        <ul>
-            <li>
-                <a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a>
-            </li>
-            
-            <li class="has-submenu">
-                <a href="#" id="menuInventaris" class="active"><i class="fas fa-box-open"></i> Data Inventaris <i class="fas fa-chevron-down arrow" id="arrowInventaris" style="transform: rotate(180deg);"></i></a>
-                <ul class="submenu open" id="submenuInventaris">
-                    <li><a href="data_inventaris.php" class="active"><i class="fas fa-list"></i> Daftar Inventaris</a></li>
-                    <li><a href="input_inventaris.php"><i class="fas fa-plus-circle"></i> Tambah Inventaris</a></li>
-                </ul>
-            </li>
-            
-            <li>
-                <a href="input_ruangan.php"><i class="fas fa-door-open"></i> Data Ruangan</a>
-            </li>
-            <li>
-                <a href="laporan.php"><i class="fas fa-print"></i> Cetak Laporan</a>
-            </li>
-            <li>
-                <a href="pengaturan.php"><i class="fas fa-cog"></i> Pengaturan</a>
-            </li>
-        </ul>
-
-        <div class="logout-container">
-            <a href="auth/logout.php" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Logout Sistem</a>
-        </div>
-    </nav>
+    <!-- SIDEBAR -->
+    <?php include 'sidebar.php'; ?>
 
     <div class="main-wrapper">
         
@@ -261,7 +260,7 @@ if ($search != '') {
                                     <div class="action-cell">
                                         <a href="detail_inventaris.php?id=<?= $row['id']; ?>" class="btn-action btn-detail" title="Detail Data"><i class="fas fa-eye"></i></a>
                                         <a href="edit_inventaris.php?id=<?= $row['id']; ?>" class="btn-action btn-edit" title="Edit Data"><i class="fas fa-edit"></i></a>
-                                        <a href="data_inventaris.php?hapus=<?= $row['id']; ?>" class="btn-action btn-hapus" title="Hapus Data" onclick="return confirm('Yakin ingin menghapus data ini?');"><i class="fas fa-trash-alt"></i></a>
+                                        <a href="#" onclick="konfirmasiHapus(event, 'data_inventaris.php?hapus=<?= $row['id']; ?>')" class="btn-action btn-hapus" title="Hapus Data"><i class="fas fa-trash-alt"></i></a>
                                     </div>
                                 </td>
                             </tr>
@@ -280,23 +279,52 @@ if ($search != '') {
         </main>
 
         <footer class="footer">
-            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?>. All Rights Reserved.
+            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?> - 
+            <strong>
+                <a href="https://instagram.com/am__project_" target="_blank" style="color: #2563eb; text-decoration: none; transition: 0.3s;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
+                    AM Project
+                </a>
+            </strong>
         </footer>
     </div>
 
+    <!-- MENGAMANKAN JAVASCRIPT JIKA MENU INVENTARIS TIDAK ADA -->
     <script>
-        document.getElementById('menuInventaris').addEventListener('click', function(e) {
-            e.preventDefault(); 
-            var submenu = document.getElementById('submenuInventaris');
-            var arrow = document.getElementById('arrowInventaris');
-            
-            submenu.classList.toggle('open');
-            if(submenu.classList.contains('open')) {
-                arrow.style.transform = 'rotate(180deg)';
-            } else {
-                arrow.style.transform = 'rotate(0deg)';
-            }
-        });
+        // JS Navigasi Sidebar
+        var menuInventaris = document.getElementById('menuInventaris');
+        if (menuInventaris) {
+            menuInventaris.addEventListener('click', function(e) {
+                e.preventDefault(); 
+                var submenu = document.getElementById('submenuInventaris');
+                var arrow = document.getElementById('arrowInventaris');
+                
+                submenu.classList.toggle('open');
+                if(submenu.classList.contains('open')) {
+                    arrow.style.transform = 'rotate(180deg)';
+                } else {
+                    arrow.style.transform = 'rotate(0deg)';
+                }
+            });
+        }
+
+        // JS SweetAlert2 Konfirmasi Hapus
+        function konfirmasiHapus(event, urlHapus) {
+            event.preventDefault(); 
+            Swal.fire({
+                title: 'Apakah Anda yakin?',
+                text: "Data inventaris ini akan dihapus secara permanen!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '<i class="fas fa-trash"></i> Ya, hapus data!',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    window.location.href = urlHapus; 
+                }
+            });
+        }
     </script>
 
 </body>

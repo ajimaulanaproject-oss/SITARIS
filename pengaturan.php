@@ -1,9 +1,6 @@
 <?php
 session_start();
-if (!isset($_SESSION['user_id'])) {
-    header("Location: auth/login.php");
-    exit();
-}
+
 include 'config/db.php';
 
 $user_id = $_SESSION['user_id'];
@@ -11,18 +8,27 @@ $user_id = $_SESSION['user_id'];
 // --- 1. PROSES PENGATURAN SEKOLAH ---
 $sekolah = $pdo->query("SELECT * FROM sekolah LIMIT 1")->fetch();
 
+// Definisikan $nama_sekolah di sini agar bisa langsung dibaca oleh Sidebar dan Footer
+$nama_sekolah = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindangsari';
+
 if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_pengaturan'])) {
-    $nama_sekolah = trim($_POST['nama_sekolah']);
+    $input_nama_sekolah = trim($_POST['nama_sekolah']);
     $kab_kota = trim($_POST['kab_kota']);
 
     if ($sekolah) {
         $stmt = $pdo->prepare("UPDATE sekolah SET nama_sekolah = ?, kab_kota = ? WHERE id = ?");
-        $stmt->execute([$nama_sekolah, $kab_kota, $sekolah['id']]);
+        $stmt->execute([$input_nama_sekolah, $kab_kota, $sekolah['id']]);
     } else {
         $stmt = $pdo->prepare("INSERT INTO sekolah (nama_sekolah, kab_kota) VALUES (?, ?)");
-        $stmt->execute([$nama_sekolah, $kab_kota]);
+        $stmt->execute([$input_nama_sekolah, $kab_kota]);
     }
-    echo "<script>alert('Berhasil! Profil Sekolah telah diperbarui.'); window.location='pengaturan.php';</script>";
+    
+    // PERUBAHAN: SweetAlert untuk Simpan Profil Sekolah
+    echo "<script>
+            document.addEventListener('DOMContentLoaded', function() {
+                Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Profil Sekolah telah diperbarui.', showConfirmButton: false, timer: 1500 }).then(() => { window.location='pengaturan.php'; });
+            });
+          </script>";
 }
 
 // --- 2. PROSES PENGATURAN AKUN (USERNAME & PASSWORD) ---
@@ -36,7 +42,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_akun'])) {
     $cek_username->execute([$username_baru, $user_id]);
     
     if ($cek_username->rowCount() > 0) {
-        echo "<script>alert('Gagal! Username tersebut sudah digunakan oleh pengguna lain. Silakan pilih username lain.'); window.location='pengaturan.php';</script>";
+        // PERUBAHAN: SweetAlert untuk Error Username Ganda
+        echo "<script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    Swal.fire({ icon: 'error', title: 'Gagal!', text: 'Username tersebut sudah digunakan pengguna lain. Silakan pilih username lain.' });
+                });
+              </script>";
     } else {
         // Cek apakah user ingin mengganti password juga
         if (!empty($password_baru)) {
@@ -46,17 +57,32 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_akun'])) {
                 
                 if ($update_user->execute([$username_baru, $password_hash, $user_id])) {
                     $_SESSION['username'] = $username_baru;
-                    echo "<script>alert('Berhasil! Username dan Password Anda telah diperbarui.'); window.location='pengaturan.php';</script>";
+                    // PERUBAHAN: SweetAlert untuk Sukses Ganti Password & Username
+                    echo "<script>
+                            document.addEventListener('DOMContentLoaded', function() {
+                                Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Username dan Password Anda telah diperbarui.', showConfirmButton: false, timer: 1500 }).then(() => { window.location='pengaturan.php'; });
+                            });
+                          </script>";
                 }
             } else {
-                echo "<script>alert('Gagal! Konfirmasi password tidak cocok. Silakan ketik ulang dengan benar.'); window.location='pengaturan.php';</script>";
+                // PERUBAHAN: SweetAlert untuk Error Password Tidak Cocok
+                echo "<script>
+                        document.addEventListener('DOMContentLoaded', function() {
+                            Swal.fire({ icon: 'error', title: 'Gagal!', text: 'Konfirmasi password tidak cocok. Silakan ketik ulang dengan benar.' });
+                        });
+                      </script>";
             }
         } else {
             // Update username saja
             $update_user = $pdo->prepare("UPDATE users SET username = ? WHERE id = ?");
             if ($update_user->execute([$username_baru, $user_id])) {
                 $_SESSION['username'] = $username_baru;
-                echo "<script>alert('Berhasil! Nama akun telah diperbarui.'); window.location='pengaturan.php';</script>";
+                // PERUBAHAN: SweetAlert untuk Sukses Ganti Username Saja
+                echo "<script>
+                        document.addEventListener('DOMContentLoaded', function() {
+                            Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Nama akun telah diperbarui.', showConfirmButton: false, timer: 1500 }).then(() => { window.location='pengaturan.php'; });
+                        });
+                      </script>";
             }
         }
     }
@@ -66,9 +92,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST' && isset($_POST['simpan_akun'])) {
 $stmt_user = $pdo->prepare("SELECT username FROM users WHERE id = ?");
 $stmt_user->execute([$user_id]);
 $user_data = $stmt_user->fetch();
-
-// Ambil ulang nama sekolah untuk ditampilkan di Header/Footer agar sinkron langsung
-$nama_sekolah_tampil = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindangsari';
 ?>
 
 <!DOCTYPE html>
@@ -76,10 +99,10 @@ $nama_sekolah_tampil = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindang
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Pengaturan - SITARIS</title>
-    
+    <title>Pengaturan - SITARIS</title> 
+    <link rel="icon" href="assets/img/logositaris.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         /* Base Styles */
@@ -188,33 +211,15 @@ $nama_sekolah_tampil = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindang
 </head>
 <body>
 
-    <nav class="sidebar">
-        <div class="sidebar-header">
-            <h2>SITARIS</h2>
-            <p>SLB Negeri Sindangsari</p>
-        </div>
-        
-        <ul>
-            <li><a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a></li>
-            
-            <li class="has-submenu">
-                <a href="#" id="menuInventaris"><i class="fas fa-box-open"></i> Data Inventaris <i class="fas fa-chevron-down arrow" id="arrowInventaris"></i></a>
-                <ul class="submenu" id="submenuInventaris">
-                    <li><a href="data_inventaris.php"><i class="fas fa-list"></i> Daftar Inventaris</a></li>
-                    <li><a href="input_inventaris.php"><i class="fas fa-plus-circle"></i> Tambah Inventaris</a></li>
-                </ul>
-            </li>
-            
-            <li><a href="input_ruangan.php"><i class="fas fa-door-open"></i> Data Ruangan</a></li>
-            <li><a href="laporan.php"><i class="fas fa-print"></i> Cetak Laporan</a></li>
-            
-            <li><a href="pengaturan.php" class="active"><i class="fas fa-cog"></i> Pengaturan</a></li>
-        </ul>
+ <!-- DETEKSI HALAMAN AKTIF OTOMATIS -->
+ <?php 
+        $current_page = basename($_SERVER['PHP_SELF']); 
+        // Cek apakah halaman saat ini ada di dalam kelompok menu Inventaris
+        $is_inventaris_active = in_array($current_page, ['data_inventaris.php', 'input_inventaris.php', 'data_opname.php', 'form_opname.php', 'stok_barang.php']);
+    ?>
 
-        <div class="logout-container">
-            <a href="auth/logout.php" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Logout Sistem</a>
-        </div>
-    </nav>
+    <!-- SIDEBAR -->
+    <?php include 'sidebar.php'; ?>
 
     <div class="main-wrapper">
         
@@ -228,7 +233,7 @@ $nama_sekolah_tampil = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindang
 
         <main class="content">
             <div class="section-header">
-                <i class="fas fa-sliders-h" style="color: var(--primary);"></i> Konfigurasi Aplikasi
+                 Konfigurasi Aplikasi
             </div>
             
             <div class="settings-grid">
@@ -293,8 +298,11 @@ $nama_sekolah_tampil = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindang
         </main>
 
         <footer class="footer">
-            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah_tampil); ?>. All Rights Reserved.
-        </footer>
+            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?> -
+           <strong> <a href="https://instagram.com/am__project_" target="_blank" style="color: #2563eb; text-decoration: none; transition: 0.3s;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
+            AM Project
+        </a></strong>
+    </footer>
     </div>
 
     <script>

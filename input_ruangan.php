@@ -17,10 +17,18 @@ if (isset($_GET['hapus'])) {
     try {
         $hapus = $pdo->prepare("DELETE FROM ruangan WHERE id = ?");
         if ($hapus->execute([$id_hapus])) {
-            echo "<script>alert('Ruangan berhasil dihapus!'); window.location='input_ruangan.php';</script>";
+            echo "<script>
+                    document.addEventListener('DOMContentLoaded', function() {
+                        Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Ruangan berhasil dihapus!', showConfirmButton: false, timer: 1500 }).then(() => { window.location='input_ruangan.php'; });
+                    });
+                  </script>";
         }
     } catch (PDOException $e) {
-        echo "<script>alert('Gagal! Ruangan tidak bisa dihapus karena sedang digunakan pada data inventaris.'); window.location='input_ruangan.php';</script>";
+        echo "<script>
+                document.addEventListener('DOMContentLoaded', function() {
+                    Swal.fire({ icon: 'error', title: 'Gagal!', text: 'Ruangan tidak bisa dihapus karena sedang digunakan pada data inventaris.' }).then(() => { window.location='input_ruangan.php'; });
+                });
+              </script>";
     }
 }
 
@@ -48,13 +56,21 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     if (isset($_POST['tambah_ruangan'])) {
         $stmt = $pdo->prepare("INSERT INTO ruangan (nama_ruangan) VALUES (?)");
         if ($stmt->execute([$nama_ruangan])) {
-            echo "<script>alert('Ruangan berhasil ditambahkan!'); window.location='input_ruangan.php';</script>";
+            echo "<script>
+                    document.addEventListener('DOMContentLoaded', function() {
+                        Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Ruangan berhasil ditambahkan!', showConfirmButton: false, timer: 1500 }).then(() => { window.location='input_ruangan.php'; });
+                    });
+                  </script>";
         }
     } elseif (isset($_POST['update_ruangan'])) {
         $id_update = $_POST['id_ruangan'];
         $stmt = $pdo->prepare("UPDATE ruangan SET nama_ruangan = ? WHERE id = ?");
         if ($stmt->execute([$nama_ruangan, $id_update])) {
-            echo "<script>alert('Ruangan berhasil diupdate!'); window.location='input_ruangan.php';</script>";
+            echo "<script>
+                    document.addEventListener('DOMContentLoaded', function() {
+                        Swal.fire({ icon: 'success', title: 'Berhasil!', text: 'Ruangan berhasil diupdate!', showConfirmButton: false, timer: 1500 }).then(() => { window.location='input_ruangan.php'; });
+                    });
+                  </script>";
         }
     }
 }
@@ -69,9 +85,9 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Data Ruangan - SITARIS</title>
-    
+    <link rel="icon" href="assets/img/logositaris.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         /* Base Styles dari Template */
@@ -133,14 +149,15 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
         
         .form-group { display: flex; flex-direction: column; margin-bottom: 15px; }
         .form-group label { font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 8px; }
-        .form-control { padding: 10px 15px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; transition: 0.3s; font-family: 'Inter', sans-serif; background: #fff;}
+        .form-control { padding: 10px 15px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; outline: none; transition: 0.3s; font-family: 'Inter', sans-serif; background: #fff; box-sizing: border-box; width: 100%;}
         .form-control:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1); }
         
-        .btn-submit { background: var(--primary); color: white; padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500; transition: 0.3s; display: inline-flex; align-items: center; gap: 8px; width: 100%; justify-content: center;}
+        .btn-submit { box-sizing: border-box; background: var(--primary); color: white; padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 500; transition: 0.3s; display: inline-flex; align-items: center; gap: 8px; width: 100%; justify-content: center;}
         .btn-submit:hover { background: var(--primary-hover); }
         .btn-edit-mode { background: #f59e0b; }
         .btn-edit-mode:hover { background: #d97706; }
-        .btn-cancel { background: #e2e8f0; color: #475569; padding: 10px 15px; text-decoration: none; border-radius: 8px; font-size: 14px; font-weight: 500; transition: 0.3s; display: inline-flex; align-items: center; justify-content: center; width: 100%; margin-top: 10px;}
+        
+        .btn-cancel { box-sizing: border-box; background: #e2e8f0; color: #475569; padding: 10px 15px; text-decoration: none; border-radius: 8px; font-size: 14px; font-weight: 500; transition: 0.3s; display: inline-flex; align-items: center; justify-content: center; width: 100%; margin-top: 10px;}
         .btn-cancel:hover { background: #cbd5e1; }
 
         .edit-badge { background: #fef3c7; color: #92400e; padding: 8px 12px; border-radius: 6px; font-size: 12px; font-weight: 600; margin-bottom: 15px; display: inline-block; border: 1px solid #fde68a; width: 100%; box-sizing: border-box; text-align: center;}
@@ -155,7 +172,7 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
         
         /* Action Buttons in Table */
         .action-cell { display: flex; gap: 8px; justify-content: center;}
-        .btn-action { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: white; text-decoration: none; transition: 0.2s; font-size: 13px; }
+        .btn-action { width: 32px; height: 32px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: white; text-decoration: none; transition: 0.2s; font-size: 13px; cursor: pointer;}
         .btn-action.edit { background: #f59e0b; }
         .btn-action.edit:hover { background: #d97706; }
         .btn-action.hapus { background: #ef4444; }
@@ -172,33 +189,15 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
 </head>
 <body>
 
-    <nav class="sidebar">
-        <div class="sidebar-header">
-            <h2>SITARIS</h2>
-            <p>SLB Negeri Sindangsari</p>
-        </div>
-        
-        <ul>
-            <li><a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a></li>
-            
-            <li class="has-submenu">
-                <a href="#" id="menuInventaris"><i class="fas fa-box-open"></i> Data Inventaris <i class="fas fa-chevron-down arrow" id="arrowInventaris"></i></a>
-                <ul class="submenu" id="submenuInventaris">
-                    <li><a href="data_inventaris.php"><i class="fas fa-list"></i> Daftar Inventaris</a></li>
-                    <li><a href="input_inventaris.php"><i class="fas fa-plus-circle"></i> Tambah Inventaris</a></li>
-                </ul>
-            </li>
-            
-            <li><a href="input_ruangan.php" class="active"><i class="fas fa-door-open"></i> Data Ruangan</a></li>
-            
-            <li><a href="laporan.php"><i class="fas fa-print"></i> Cetak Laporan</a></li>
-            <li><a href="pengaturan.php"><i class="fas fa-cog"></i> Pengaturan</a></li>
-        </ul>
+    <!-- DETEKSI HALAMAN AKTIF OTOMATIS -->
+    <?php 
+        $current_page = basename($_SERVER['PHP_SELF']); 
+        // Cek apakah halaman saat ini ada di dalam kelompok menu Inventaris
+        $is_inventaris_active = in_array($current_page, ['data_inventaris.php', 'input_inventaris.php', 'data_opname.php', 'form_opname.php', 'stok_barang.php']);
+    ?>
 
-        <div class="logout-container">
-            <a href="auth/logout.php" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Logout Sistem</a>
-        </div>
-    </nav>
+    <!-- SIDEBAR -->
+    <?php include 'sidebar.php'; ?>
 
     <div class="main-wrapper">
         
@@ -212,7 +211,7 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
 
         <main class="content">
             <div class="section-header">
-                <i class="fas fa-door-open" style="color: var(--primary);"></i> Data Ruangan / Lokasi
+                Data Ruangan / Lokasi
             </div>
 
             <div class="layout-grid">
@@ -259,7 +258,7 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
                                     <td>
                                         <div class="action-cell">
                                             <a href="input_ruangan.php?edit=<?= $row['id']; ?>" class="btn-action edit" title="Edit"><i class="fas fa-edit"></i></a>
-                                            <a href="input_ruangan.php?hapus=<?= $row['id']; ?>" onclick="return confirm('Yakin ingin menghapus ruangan ini?')" class="btn-action hapus" title="Hapus"><i class="fas fa-trash-alt"></i></a>
+                                            <a href="#" onclick="konfirmasiHapus(event, 'input_ruangan.php?hapus=<?= $row['id']; ?>')" class="btn-action hapus" title="Hapus"><i class="fas fa-trash-alt"></i></a>
                                         </div>
                                     </td>
                                 </tr>
@@ -277,11 +276,17 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
         </main>
 
         <footer class="footer">
-            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?>. All Rights Reserved.
-        </footer>
+    &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?> - 
+    <strong>
+        <a href="https://instagram.com/am__project_" target="_blank" style="color: #2563eb; text-decoration: none; transition: 0.3s;" onmouseover="this.style.textDecoration='underline'" onmouseout="this.style.textDecoration='none'">
+            AM Project
+        </a>
+    </strong>
+</footer>
     </div>
 
     <script>
+        // JS Navigasi Sidebar
         document.getElementById('menuInventaris').addEventListener('click', function(e) {
             e.preventDefault(); 
             var submenu = document.getElementById('submenuInventaris');
@@ -294,6 +299,25 @@ $ruangan_list = $pdo->query("SELECT * FROM ruangan ORDER BY id DESC")->fetchAll(
                 arrow.style.transform = 'rotate(0deg)';
             }
         });
+
+        // JS SweetAlert2 Konfirmasi Hapus
+        function konfirmasiHapus(event, urlHapus) {
+            event.preventDefault(); 
+            Swal.fire({
+                title: 'Apakah Anda yakin?',
+                text: "Data ruangan ini akan dihapus permanen!",
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#ef4444',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '<i class="fas fa-trash"></i> Ya, hapus ruangan!',
+                cancelButtonText: 'Batal'
+            }).then((result) => {
+                if (result.isConfirmed) {
+                    window.location.href = urlHapus; 
+                }
+            });
+        }
     </script>
 
 </body>

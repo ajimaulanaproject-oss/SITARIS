@@ -10,42 +10,48 @@ include 'config/db.php';
 $tgl_awal = $_GET['tgl_awal'] ?? '';
 $tgl_akhir = $_GET['tgl_akhir'] ?? '';
 
-// Membangun Query Dasar
-$query = "SELECT * FROM inventaris";
+// --- Membangun Query Dasar dengan JOIN 3 Tabel ---
+$query = "SELECT d.*, i.no_transaksi, i.no_sp2d, i.sumber_perolehan, i.kodering_belanja, 
+                 i.no_kuitansi_faktur, i.no_ba, i.tgl_ba, i.bulan_ba, i.tahun_ba, 
+                 r.nama_ruangan 
+          FROM inventaris_detail d 
+          JOIN inventaris i ON d.id_inventaris = i.id 
+          LEFT JOIN ruangan r ON d.id_ruangan = r.id
+          WHERE d.status_ketersediaan != 'Pemutihan'"; // Sembunyikan yang sudah diputihkan
 $params = [];
 
 // Jika kedua filter tanggal diisi
 if (!empty($tgl_awal) && !empty($tgl_akhir)) {
-    $query .= " WHERE tgl_ba BETWEEN ? AND ?";
+    $query .= " AND i.tgl_ba BETWEEN ? AND ?";
     $params[] = $tgl_awal;
     $params[] = $tgl_akhir;
-} elseif (!empty($tgl_awal)) { // Jika hanya tanggal awal
-    $query .= " WHERE tgl_ba >= ?";
+} elseif (!empty($tgl_awal)) { 
+    $query .= " AND i.tgl_ba >= ?";
     $params[] = $tgl_awal;
-} elseif (!empty($tgl_akhir)) { // Jika hanya tanggal akhir
-    $query .= " WHERE tgl_ba <= ?";
+} elseif (!empty($tgl_akhir)) { 
+    $query .= " AND i.tgl_ba <= ?";
     $params[] = $tgl_akhir;
 }
 
-$query .= " ORDER BY tgl_ba ASC, id ASC"; // Urutkan berdasarkan tanggal termuda
+$query .= " ORDER BY i.tgl_ba ASC, d.id ASC";
 
 // Eksekusi Query
 $stmt = $pdo->prepare($query);
 $stmt->execute($params);
 $inventaris_list = $stmt->fetchAll();
 
-// Ambil data sekolah untuk kolom 25 & 26 dan header/footer
+// Ambil data sekolah
 $sekolah = $pdo->query("SELECT * FROM sekolah LIMIT 1")->fetch();
 $nama_sekolah = $sekolah ? $sekolah['nama_sekolah'] : 'SLB Negeri Sindangsari Cikoneng';
 $kab_kota = $sekolah ? $sekolah['kab_kota'] : 'Ciamis';
 
-// Fungsi Format Angka Cerdas (Menghilangkan ,00 jika angka bulat)
+// Fungsi Format Angka Cerdas
 function formatAngka($angka) {
     $angka = (float)$angka;
     if (fmod($angka, 1) !== 0.0) {
-        return number_format($angka, 2, ',', '.'); // Jika ada desimal
+        return number_format($angka, 2, ',', '.'); 
     }
-    return number_format($angka, 0, ',', '.'); // Jika bulat
+    return number_format($angka, 0, ',', '.'); 
 }
 
 // Bantuan Format Sub-Judul Laporan untuk Tanggal
@@ -65,9 +71,9 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Cetak Laporan - SITARIS</title>
-    
+    <link rel="icon" href="assets/img/logositaris.png" type="image/png">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     
     <style>
         /* Base Styles */
@@ -83,7 +89,7 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
 
         body { display: flex; margin: 0; font-family: 'Inter', sans-serif; background: var(--bg-light); color: var(--text-dark); }
         
-        /* Sidebar Styles */
+        /* --- KODE CSS SIDEBAR YANG SEMPAT HILANG --- */
         .sidebar { width: 260px; height: 100vh; background: var(--sidebar-bg); color: #f1f5f9; display: flex; flex-direction: column; position: fixed; transition: all 0.3s; z-index: 100; }
         .sidebar-header { padding: 30px 20px; text-align: center; border-bottom: 1px solid rgba(255,255,255,0.05); background: rgba(0,0,0,0.2); }
         .sidebar-header h2 { margin: 0; font-size: 26px; font-weight: 800; color: #38bdf8; letter-spacing: 1px; }
@@ -107,23 +113,21 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
         .btn-logout { display: flex; align-items: center; justify-content: center; background: rgba(239, 68, 68, 0.1); color: #ef4444; padding: 12px; border-radius: 8px; text-decoration: none; font-weight: 600; font-size: 14px; transition: 0.3s; border: 1px solid rgba(239, 68, 68, 0.2); }
         .btn-logout:hover { background: #ef4444; color: white; }
         .btn-logout i { margin-right: 8px; }
+        /* ------------------------------------------- */
 
-        /* Wrapper & Header */
+        /* Layout */
         .main-wrapper { margin-left: 260px; flex: 1; display: flex; flex-direction: column; min-height: 100vh; overflow-x: hidden; }
         .top-header { background: white; padding: 20px 35px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
         .top-header h1 { margin: 0; color: var(--text-dark); font-size: 20px; font-weight: 600; }
         .user-profile { display: flex; align-items: center; gap: 12px; padding: 6px 15px; background: #f1f5f9; border-radius: 30px; }
         .user-avatar { width: 32px; height: 32px; background: var(--primary); color: white; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-weight: bold; font-size: 14px; }
         .user-name { font-weight: 500; font-size: 14px; color: var(--text-dark); }
-
-        /* Content Area */
         .content { padding: 35px; flex: 1; }
         
-        /* Modifikasi Section Header untuk Form Filter */
+        /* Section Header & Filters */
         .section-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 25px; flex-wrap: wrap; gap: 15px; }
         .section-header h2 { margin: 0; font-size: 22px; font-weight: 600; color: var(--text-dark); display: flex; align-items: center; gap: 10px; }
         
-        /* Filter Form Container CSS */
         .filter-container { display: flex; align-items: center; gap: 10px; background: white; padding: 8px 15px; border-radius: 8px; border: 1px solid #cbd5e1; box-shadow: 0 1px 2px rgba(0,0,0,0.05);}
         .filter-container input[type="date"] { border: 1px solid #e2e8f0; padding: 8px 12px; border-radius: 6px; outline: none; font-family: 'Inter', sans-serif; font-size: 13px; color: #475569; }
         .filter-container input[type="date"]:focus { border-color: var(--primary); box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1); }
@@ -134,14 +138,17 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
         .btn-reset:hover { color: #b91c1c; text-decoration: underline; }
 
         /* Action Buttons */
-        .action-buttons { display: flex; gap: 15px; flex-wrap: wrap; align-items: center; }
-        .btn-export { padding: 10px 20px; text-decoration: none; color: white; border-radius: 8px; font-weight: 500; font-size: 14px; display: inline-flex; align-items: center; gap: 8px; transition: 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .action-buttons { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+        .btn-export { padding: 10px 15px; text-decoration: none; color: white; border-radius: 8px; font-weight: 500; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; transition: 0.3s; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
         .btn-import { background: #3b82f6; }
         .btn-import:hover { background: #2563eb; transform: translateY(-2px); }
         .btn-excel { background: #10b981; }
         .btn-excel:hover { background: #059669; transform: translateY(-2px); }
-        .btn-pdf { background: #ef4444; }
-        .btn-pdf:hover { background: #dc2626; transform: translateY(-2px); }
+        .btn-pdf { background: #3b82f6; }
+        .btn-pdf:hover { background: #2563eb; transform: translateY(-2px); }
+        
+        .btn-cetak-lain { background: #f59e0b; }
+        .btn-cetak-lain:hover { background: #d97706; transform: translateY(-2px); }
 
         /* Table Container */
         .table-container { background: white; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid #f1f5f9; padding: 20px; overflow-x: auto; }
@@ -155,43 +162,20 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
 
         /* Footer */
         .footer { background: white; padding: 20px 35px; text-align: center; border-top: 1px solid #e2e8f0; color: var(--text-muted); font-size: 13px; }
+        
+        /* Modifikasi untuk cetak laporan lainnya */
+        .divider-btn { border-left: 2px solid #e2e8f0; margin-left: 5px; padding-left: 15px; display: flex; gap: 10px; }
     </style>
 </head>
 <body>
 
-    <nav class="sidebar">
-        <div class="sidebar-header">
-            <h2>SITARIS</h2>
-            <p>SLB Negeri Sindangsari</p>
-        </div>
-        
-        <ul>
-            <li><a href="dashboard.php"><i class="fas fa-home"></i> Dashboard</a></li>
-            
-            <li class="has-submenu">
-                <a href="#" id="menuInventaris"><i class="fas fa-box-open"></i> Data Inventaris <i class="fas fa-chevron-down arrow" id="arrowInventaris"></i></a>
-                <ul class="submenu" id="submenuInventaris">
-                    <li><a href="data_inventaris.php"><i class="fas fa-list"></i> Daftar Inventaris</a></li>
-                    <li><a href="input_inventaris.php"><i class="fas fa-plus-circle"></i> Tambah Inventaris</a></li>
-                </ul>
-            </li>
-            
-            <li><a href="input_ruangan.php"><i class="fas fa-door-open"></i> Data Ruangan</a></li>
-            
-            <li><a href="laporan.php" class="active"><i class="fas fa-print"></i> Cetak Laporan</a></li>
-            
-            <li><a href="pengaturan.php"><i class="fas fa-cog"></i> Pengaturan</a></li>
-        </ul>
-
-        <div class="logout-container">
-            <a href="auth/logout.php" class="btn-logout"><i class="fas fa-sign-out-alt"></i> Logout Sistem</a>
-        </div>
-    </nav>
+  <!-- SIDEBAR PINTAR DARI FILE TERPISAH -->
+  <?php include 'sidebar.php';
+  ?>
 
     <div class="main-wrapper">
-        
         <header class="top-header">
-            <h1>Laporan Inventaris</h1>
+            <h1>Pusat Cetak Laporan</h1>
             <div class="user-profile">
                 <span class="user-name">Halo, <?= htmlspecialchars($_SESSION['username']); ?></span>
                 <div class="user-avatar"><?= strtoupper(substr($_SESSION['username'], 0, 1)); ?></div>
@@ -201,10 +185,9 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
         <main class="content">
             
             <div class="section-header">
-                <h2><i class="fas fa-file-alt" style="color: var(--primary);"></i> Pratinjau Laporan Aset</h2>
+                <h2> Pratinjau Laporan Aset (BOS) </h2>
                 
                 <div class="action-buttons">
-                    
                     <form method="GET" action="laporan.php" class="filter-container">
                         <i class="fas fa-filter" style="color: #64748b; margin-right:5px;"></i>
                         <input type="date" name="tgl_awal" value="<?= htmlspecialchars($tgl_awal); ?>" title="Tanggal Awal">
@@ -216,18 +199,24 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
                             <a href="laporan.php" class="btn-reset">Hapus</a>
                         <?php endif; ?>
                     </form>
-
-                    <a href="import.php" class="btn-export btn-import"><i class="fas fa-upload"></i> Import CSV</a>
                     
-                    <a href="export_excel.php?tgl_awal=<?= $tgl_awal ?>&tgl_akhir=<?= $tgl_akhir ?>" class="btn-export btn-excel"><i class="fas fa-file-excel"></i> Download Excel</a>
-                    <a href="cetak_pdf.php?tgl_awal=<?= $tgl_awal ?>&tgl_akhir=<?= $tgl_akhir ?>" target="_blank" class="btn-export btn-pdf"><i class="fas fa-print"></i> Cetak PDF</a>
+                    <a href="export_excel.php?tgl_awal=<?= $tgl_awal ?>&tgl_akhir=<?= $tgl_akhir ?>" class="btn-export btn-excel"><i class="fas fa-file-excel"></i> Excel Aset</a>
+                    <a href="cetak_pdf.php?jenis=inventaris&tgl_awal=<?= $tgl_awal ?>&tgl_akhir=<?= $tgl_akhir ?>" target="_blank" class="btn-export btn-pdf"><i class="fas fa-print"></i> Cetak PDF</a>
+                    
+                    <!-- TOMBOL MENU LAPORAN LAINNYA -->
+                    <!-- TOMBOL MENU LAPORAN LAINNYA -->
+                    <div class="divider-btn">
+                        <a href="cetak_peminjaman.php?tgl_awal=<?= $tgl_awal ?: date('Y-m-01') ?>&tgl_akhir=<?= $tgl_akhir ?: date('Y-m-t') ?>" target="_blank" class="btn-export btn-cetak-lain"><i class="fas fa-handshake"></i> Sirkulasi Pinjam</a>
+                        <a href="cetak_opname.php?tgl_awal=<?= $tgl_awal ?: date('Y-m-01') ?>&tgl_akhir=<?= $tgl_akhir ?: date('Y-m-t') ?>" target="_blank" class="btn-export btn-cetak-lain"><i class="fas fa-clipboard-check"></i> Opname</a>
+                        <a href="cetak_pemutihan.php" target="_blank" class="btn-export btn-cetak-lain" style="background-color: #ef4444;"><i class="fas fa-trash"></i> Pemutihan</a>
+                    </div>
                 </div>
             </div>
 
             <div class="table-container">
                 <div class="kop-laporan">
                     DAFTAR PENGADAAN BARANG DARI BELANJA MODAL BOS<br>
-                    <span style="color: #ef4444;"><?= strtoupper($nama_sekolah); ?> KEC. <?= strtoupper($kab_kota); ?></span><br>
+                    <span style="color: #ef4444;"><?= strtoupper($nama_sekolah); ?> Kab. <?= strtoupper($kab_kota); ?></span><br>
                     <?= $periode_teks; ?>
                 </div>
 
@@ -327,27 +316,33 @@ if (!empty($tgl_awal) && !empty($tgl_akhir)) {
                     </tbody>
                 </table>
             </div>
-
         </main>
 
         <footer class="footer">
-            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?>. All Rights Reserved.
+            &copy; <?= date('Y'); ?> <strong>SITARIS</strong> - <?= htmlspecialchars($nama_sekolah); ?> - 
+            <strong>
+                <a href="https://instagram.com/am__project_" target="_blank" style="color: #2563eb; text-decoration: none;">AM Project</a>
+            </strong>
         </footer>
     </div>
 
+    <!-- MENGAMANKAN JAVASCRIPT JIKA MENU INVENTARIS TIDAK ADA (UNTUK KEPSEK) -->
     <script>
-        document.getElementById('menuInventaris').addEventListener('click', function(e) {
-            e.preventDefault(); 
-            var submenu = document.getElementById('submenuInventaris');
-            var arrow = document.getElementById('arrowInventaris');
-            
-            submenu.classList.toggle('open');
-            if(submenu.classList.contains('open')) {
-                arrow.style.transform = 'rotate(180deg)';
-            } else {
-                arrow.style.transform = 'rotate(0deg)';
-            }
-        });
+        var menuInventaris = document.getElementById('menuInventaris');
+        if (menuInventaris) {
+            menuInventaris.addEventListener('click', function(e) {
+                e.preventDefault(); 
+                var submenu = document.getElementById('submenuInventaris');
+                var arrow = document.getElementById('arrowInventaris');
+                
+                submenu.classList.toggle('open');
+                if(submenu.classList.contains('open')) {
+                    arrow.style.transform = 'rotate(180deg)';
+                } else {
+                    arrow.style.transform = 'rotate(0deg)';
+                }
+            });
+        }
     </script>
 
 </body>

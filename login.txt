@@ -1,2 +1,2 @@
-Username : aji maulana
-password : admin
+Username & Password 1 : petugas / admin
+Username & Password 2 : Kepala Sekolah / kepalasekolah123

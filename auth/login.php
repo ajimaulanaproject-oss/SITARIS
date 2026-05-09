@@ -24,11 +24,24 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $stmt->execute([$username]);
     $user = $stmt->fetch();
 
-    if ($user && password_verify($password, $user['password'])) {
-        $_SESSION['user_id'] = $user['id'];
-        $_SESSION['username'] = $user['username'];
-        header("Location: ../dashboard.php");
-        exit();
+    if ($user) {
+        // PERUBAHAN: Pengecekan password dibuat fleksibel (Bcrypt / Plain Text / MD5)
+        // Ini sangat berguna karena akun Kepsek dibuat manual dari database
+        if (password_verify($password, $user['password']) || $user['password'] === $password || $user['password'] === md5($password)) {
+            
+            $_SESSION['user_id'] = $user['id'];
+            $_SESSION['username'] = $user['username'];
+            
+            // PERUBAHAN: Menyimpan hak akses (Role) ke dalam Session
+            $_SESSION['role'] = strtolower(trim($user['role'])); 
+            
+            $_SESSION['welcome_message'] = "Selamat datang, " . htmlspecialchars($user['username']) . "!";
+            
+            header("Location: ../dashboard.php");
+            exit();
+        } else {
+            $error_message = "Username atau Password salah!";
+        }
     } else {
         $error_message = "Username atau Password salah!";
     }
@@ -41,7 +54,11 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login - SITARIS</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <link rel="icon" href="../assets/img/logositaris.png" type="image/png">
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; }
         
@@ -51,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             align-items: center; 
             min-height: 100vh; 
             margin: 0;
-            overflow: hidden; /* Mencegah scroll akibat gambar background */
+            overflow: hidden; 
         }
 
         /* --- CSS SLIDESHOW BACKGROUND --- */
@@ -80,7 +97,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             animation: imageAnimation 18s linear infinite 0s;
         }
 
-        /* Ganti URL di bawah dengan nama file foto sekolah Anda */
         .slideshow li:nth-child(1) { background-image: url('../assets/img/sekolah1.jpg'); }
         .slideshow li:nth-child(2) { background-image: url('../assets/img/sekolah2.jpg'); animation-delay: 6s; }
         .slideshow li:nth-child(3) { background-image: url('../assets/img/sekolah3.jpg'); animation-delay: 12s; }
@@ -101,7 +117,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             width: 100%;
             height: 100%;
             z-index: -1;
-            /* Gradasi biru elegan yang agak transparan (0.8) agar foto tetap terlihat */
             background: linear-gradient(135deg, rgba(30, 41, 59, 0.85), rgba(59, 130, 246, 0.75));
         }
 
@@ -114,13 +129,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             border-radius: 12px; 
             box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3); 
             text-align: center; 
-            position: relative; /* Memastikan kotak ada di atas background */
+            position: relative; 
             z-index: 10;
         }
         
         .school-profile { margin-bottom: 25px; border-bottom: 1px solid #e2e8f0; padding-bottom: 20px; }
         
-        /* CSS KHUSUS UNTUK LOGO PENDIDIKAN */
         .logo-login {
             width: 80px; 
             height: auto;
@@ -140,19 +154,26 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
         .btn-auth { width: 100%; padding: 12px; background-color: #2563eb; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; transition: 0.3s; margin-top: 10px; }
         .btn-auth:hover { background-color: #1d4ed8; transform: translateY(-1px); box-shadow: 0 4px 6px rgba(37, 99, 235, 0.2); }
         
-        .error-msg { background-color: #fef2f2; color: #b91c1c; padding: 12px; border-radius: 8px; margin-bottom: 20px; font-size: 13px; border: 1px solid #fecaca; font-weight: 500; }
-        
         .toggle-password { position: absolute; right: 15px; top: 40px; cursor: pointer; color: #94a3b8; font-size: 11px; user-select: none; font-weight: 700; letter-spacing: 0.5px; }
         .toggle-password:hover { color: #2563eb; }
-        
-        .auth-link { margin-top: 25px; font-size: 13px; color: #64748b; }
-        .auth-link a { color: #2563eb; text-decoration: none; font-weight: 600; transition: 0.2s; }
-        .auth-link a:hover { color: #1d4ed8; text-decoration: underline; }
         
         .footer { margin-top: 25px; font-size: 11px; color: #94a3b8; border-top: 1px solid #f1f5f9; padding-top: 15px;}
     </style>
 </head>
 <body>
+
+    <?php if (!empty($error_message)): ?>
+        <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Gagal Login!',
+                    text: '<?= $error_message; ?>',
+                    confirmButtonColor: '#ef4444'
+                });
+            });
+        </script>
+    <?php endif; ?>
 
     <ul class="slideshow">
         <li></li>
@@ -165,18 +186,12 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     <div class="auth-container">
         
         <div class="school-profile">
-            <img src="../assets/img/logo.png" alt="Logo Pendidikan" class="logo-login">
+            <img src="../assets/img/logositaris.png" alt="Logo SITARIS" class="logo-login">
             
             <h1>SITARIS</h1>
             <h3><?= htmlspecialchars(strtoupper($nama_sekolah)); ?></h3>
             <p>Sistem Informasi Inventaris</p>
         </div>
-
-        <?php if (!empty($error_message)): ?>
-            <div class="error-msg">
-                <?= $error_message; ?>
-            </div>
-        <?php endif; ?>
 
         <form method="POST" id="loginForm">
             <div class="form-group">
@@ -192,10 +207,6 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
 
             <button type="submit" class="btn-auth" id="submitBtn">Masuk ke Sistem</button>
         </form>
-
-        <div class="auth-link">
-            Belum punya akun? <a href="register.php">Daftar sekarang</a>
-        </div>
 
         <div class="footer">
             &copy; <?= date('Y'); ?> <?= htmlspecialchars($nama_sekolah); ?>.<br>
